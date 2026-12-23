@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 import streamlit as st
 from sqlalchemy import create_engine
+from sqlalchemy.engine import URL
 
 # 1. PAGE CONFIG & HEADER
 st.set_page_config(page_title="DegreeROI", layout="wide")
@@ -16,13 +17,50 @@ st.markdown(
 st.divider()
 
 # 2. DATABASE CONNECTION & DATA CLEANING
+def _get_setting(key: str, default: str | None = None) -> str | None:
+    """Read config from environment variables first, falling back to Streamlit secrets."""
+    val = os.getenv(key)
+    if val:
+        return val
+    try:
+        if key in st.secrets:
+            secret_val = st.secrets[key]
+            if secret_val:
+                return str(secret_val)
+    except Exception:
+        pass
+    return default
+
+
+def _build_db_url():
+    """Build a SQLAlchemy PostgreSQL URL from DATABASE_URL or individual DB_* vars."""
+    raw_url = _get_setting("DATABASE_URL")
+    if raw_url:
+        if raw_url.startswith("postgres://"):
+            return "postgresql+psycopg2://" + raw_url[len("postgres://"):]
+        if raw_url.startswith("postgresql://"):
+            return "postgresql+psycopg2://" + raw_url[len("postgresql://"):]
+        return raw_url
+
+    query = {}
+    sslmode = _get_setting("DB_SSLMODE")
+    if sslmode:
+        query["sslmode"] = sslmode
+
+    return URL.create(
+        drivername="postgresql+psycopg2",
+        username=_get_setting("DB_USER", "postgres"),
+        password=_get_setting("DB_PASS", "postgres"),
+        host=_get_setting("DB_HOST", "postgres"),
+        port=int(_get_setting("DB_PORT", "5432")),
+        database=_get_setting("DB_NAME", "degreeroi"),
+        query=query,
+    )
+
+
 @st.cache_resource
 def get_engine():
-    db_url = (
-        f"postgresql+psycopg2://{os.getenv('DB_USER', 'postgres')}:{os.getenv('DB_PASS', 'postgres')}"
-        f"@{os.getenv('DB_HOST', 'postgres')}:{os.getenv('DB_PORT', '5432')}/{os.getenv('DB_NAME', 'degreeroi')}"
-    )
-    return create_engine(db_url)
+    return create_engine(_build_db_url(), pool_pre_ping=True)
 
 def clean_label(series: pd.Series) -> pd.Series:
     """Converts raw snake_case database values (e.g., 'ivy_plus') into readable Title Case ('Ivy Plus')."""

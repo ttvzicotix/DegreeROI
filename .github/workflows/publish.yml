@@ -1,4 +1,4 @@
-name: Publish dashboard image
+﻿name: Publish dashboard image
 on:
   push:
     branches: [main]
@@ -10,6 +10,7 @@ permissions:
 jobs:
   push:
     runs-on: ubuntu-latest
+    if: github.repository == 'Rleslie356/DegreeROI'
     steps:
       - uses: actions/checkout@v4
       - uses: docker/login-action@v3
